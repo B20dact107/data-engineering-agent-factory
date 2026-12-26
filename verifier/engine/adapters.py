@@ -49,13 +49,19 @@ class ComposeEnv:
         ]
 
     def run(self, *args: str, input_text: str | None = None, check: bool = True) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
+        input_bytes = input_text.encode("utf-8") if input_text is not None else None
+        proc = subprocess.run(
             self._cmd(*args),
-            input=input_text,
-            text=True,
+            input=input_bytes,
             capture_output=True,
-            check=check,
+            check=False,
         )
+        stdout = proc.stdout.decode("utf-8", errors="replace").replace("\r\n", "\n")
+        stderr = proc.stderr.decode("utf-8", errors="replace").replace("\r\n", "\n")
+        result = subprocess.CompletedProcess(proc.args, proc.returncode, stdout, stderr)
+        if check and proc.returncode != 0:
+            raise subprocess.CalledProcessError(proc.returncode, proc.args, stdout, stderr)
+        return result
 
     def up(self, build: bool = True) -> float:
         start = time.monotonic()
@@ -220,6 +226,19 @@ class ClickHouseClient:
         self.base_url = base_url.rstrip("/")
         self.user = user
         self.password = password
+
+    def execute(self, sql: str) -> None:
+        url = f"{self.base_url}/?query={urllib.parse.quote(sql.strip())}"
+        req = urllib.request.Request(
+            url,
+            method="POST",
+            headers={
+                "X-ClickHouse-User": self.user,
+                "X-ClickHouse-Key": self.password,
+            },
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            resp.read()
 
     def query_json(self, sql: str) -> list[dict[str, Any]]:
         query = f"{sql.strip()} FORMAT JSON"
