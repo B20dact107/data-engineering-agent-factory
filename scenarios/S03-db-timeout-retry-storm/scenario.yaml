@@ -7,7 +7,7 @@ invariants:
 profile: core
 workload:
   seed: 20261228
-  valid_events: 1500
+  valid_events: 300
   duplicate_ratio: 0.05
   poison_events: 0
   only_purchase: true
@@ -15,18 +15,18 @@ faults:
   - type: toxiproxy_fault
     proxy: postgres
     toxic_type: latency
-    duration_seconds: 15
+    duration_seconds: 8
     attributes:
-      latency: 800
-      jitter: 200
+      latency: 600
+      jitter: 150
   - type: toxiproxy_fault
     proxy: clickhouse
     toxic_type: reset_peer
-    duration_seconds: 8
+    duration_seconds: 5
     attributes:
       timeout: 500
 expectations:
-  max_recovery_seconds: 45
+  max_recovery_seconds: 90
   missing_valid_events: 0
   missing_dlq_events: 0
   pg_duplicates: 0

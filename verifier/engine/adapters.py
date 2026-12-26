@@ -78,6 +78,9 @@ class ComposeEnv:
             args.append("-v")
         self.run(*args, check=False)
 
+    def stop_service(self, service: str, timeout_s: int = 10) -> None:
+        self.run("stop", "-t", str(timeout_s), service)
+
     def kill_service(self, service: str, sig: str = "SIGKILL") -> None:
         self.run("kill", "-s", sig, service)
 
@@ -115,7 +118,7 @@ class ComposeEnv:
             "kafka",
             "/opt/kafka/bin/kafka-console-producer.sh",
             "--bootstrap-server",
-            "localhost:29092",
+            "127.0.0.1:29092",
             "--topic",
             topic,
             "--property",
@@ -132,7 +135,7 @@ class ComposeEnv:
             "kafka",
             "/opt/kafka/bin/kafka-console-consumer.sh",
             "--bootstrap-server",
-            "localhost:29092",
+            "127.0.0.1:29092",
             "--topic",
             topic,
             "--from-beginning",
@@ -166,7 +169,7 @@ class ComposeEnv:
             "kafka",
             "/opt/kafka/bin/kafka-consumer-groups.sh",
             "--bootstrap-server",
-            "localhost:29092",
+            "127.0.0.1:29092",
             "--describe",
             "--group",
             group,
@@ -183,23 +186,39 @@ class ComposeEnv:
                 found = True
         return total_lag if found else -1
 
-    def reset_consumer_offset(self, group: str, topic: str, shift_by: int) -> None:
-        self.run(
+    def reset_consumer_offset(self, group: str, topic: str, shift_by: int | None = None, to_latest: bool = False) -> None:
+        args = [
             "exec",
             "-T",
             "kafka",
             "/opt/kafka/bin/kafka-consumer-groups.sh",
             "--bootstrap-server",
-            "localhost:29092",
+            "127.0.0.1:29092",
             "--group",
             group,
             "--topic",
             topic,
             "--reset-offsets",
-            "--shift-by",
-            str(shift_by),
-            "--execute",
-        )
+        ]
+        if to_latest:
+            args.append("--to-latest")
+        else:
+            args.extend(["--shift-by", str(shift_by if shift_by is not None else -100)])
+        args.append("--execute")
+        self.run(*args)
+
+    def wait_for_http_health(self, url: str = "http://localhost:18080/actuator/health", timeout_s: float = 90.0) -> float:
+        start = time.monotonic()
+        while time.monotonic() - start < timeout_s:
+            try:
+                with urllib.request.urlopen(url, timeout=3) as resp:
+                    body = resp.read().decode("utf-8", errors="ignore")
+                    if resp.status == 200 and '"UP"' in body:
+                        return time.monotonic() - start
+            except Exception:
+                pass
+            time.sleep(1.0)
+        return time.monotonic() - start
 
     def psql_query(self, sql: str) -> list[str]:
         proc = self.run(
