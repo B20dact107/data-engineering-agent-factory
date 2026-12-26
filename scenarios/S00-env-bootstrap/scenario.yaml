@@ -1,0 +1,11 @@
+id: S00-env-bootstrap
+name: Ephemeral distributed environment boots healthy and tears down cleanly
+invariants:
+  - INV-06
+profile: core
+workload:
+  seed: 20261226
+  valid_events: 0
+faults: []
+expectations:
+  max_bootstrap_seconds: 90
