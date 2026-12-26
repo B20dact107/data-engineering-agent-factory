@@ -1,0 +1,81 @@
+version: 1
+# Dune-for-Data Single-Writer Ownership Matrix
+# Every durable resource MUST declare exactly one owner and one writer_module.
+
+resources:
+  - name: events.raw
+    type: kafka_topic
+    owner: ingestion
+    writer_module: load-generator
+    readers:
+      - pipeline-worker
+    phase: 1
+
+  - name: events.dlq
+    type: kafka_topic
+    owner: pipeline-worker
+    writer_module: pipeline-worker.consumer
+    readers:
+      - verifier
+    phase: 1
+
+  - name: processed_events
+    type: postgres_table
+    owner: pipeline-worker
+    writer_module: pipeline-worker.ledger
+    readers:
+      - verifier
+    phase: 1
+
+  - name: merchant_stats
+    type: postgres_table
+    owner: pipeline-worker
+    writer_module: pipeline-worker.ledger
+    readers:
+      - api
+      - verifier
+    phase: 1
+
+  - name: outbox_events
+    type: postgres_table
+    owner: pipeline-worker
+    writer_module: pipeline-worker.ledger
+    readers:
+      - pipeline-worker.analytics
+    phase: 1
+
+  - name: event_facts
+    type: clickhouse_table
+    owner: pipeline-worker
+    writer_module: pipeline-worker.analytics
+    readers:
+      - analytics-api
+      - verifier
+    phase: 1
+
+  - name: hourly_stats
+    type: clickhouse_view
+    owner: pipeline-worker
+    writer_module: pipeline-worker.analytics
+    readers:
+      - analytics-api
+      - verifier
+    phase: 1
+
+  - name: cdp_profiles
+    type: elasticsearch_index
+    owner: search-projector
+    writer_module: search-projector.indexer
+    readers:
+      - api
+      - verifier
+    phase: 4
+
+  - name: user_embeddings
+    type: qdrant_collection
+    owner: vector-projector
+    writer_module: vector-projector.writer
+    readers:
+      - api
+      - verifier
+    phase: 4

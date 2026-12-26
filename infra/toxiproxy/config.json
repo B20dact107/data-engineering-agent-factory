@@ -1,0 +1,14 @@
+[
+  {
+    "name": "postgres",
+    "listen": "0.0.0.0:15432",
+    "upstream": "postgres:5432",
+    "enabled": true
+  },
+  {
+    "name": "clickhouse",
+    "listen": "0.0.0.0:18123",
+    "upstream": "clickhouse:8123",
+    "enabled": true
+  }
+]

@@ -1,0 +1,63 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: pipeline-worker
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:15432/defactory}
+    username: ${SPRING_DATASOURCE_USERNAME:defactory}
+    password: ${SPRING_DATASOURCE_PASSWORD:defactory_dev_password}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 3000
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:19092}
+    consumer:
+      group-id: ${KAFKA_GROUP_ID:pipeline-worker}
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      max-poll-records: 100
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    listener:
+      ack-mode: manual_immediate
+      concurrency: ${KAFKA_CONCURRENCY:1}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: pipeline-worker
+
+defactory:
+  kafka:
+    raw-topic: ${RAW_TOPIC:events.raw}
+    dlq-topic: ${DLQ_TOPIC:events.dlq}
+    max-retries: ${KAFKA_MAX_RETRIES:3}
+    initial-backoff-ms: ${KAFKA_INITIAL_BACKOFF_MS:500}
+    max-backoff-ms: ${KAFKA_MAX_BACKOFF_MS:5000}
+  outbox:
+    batch-size: ${OUTBOX_BATCH_SIZE:200}
+    poll-interval-ms: ${OUTBOX_POLL_INTERVAL_MS:1000}
+  clickhouse:
+    url: ${CLICKHOUSE_URL:http://localhost:18123}
+    database: ${CLICKHOUSE_DB:defactory}
+    user: ${CLICKHOUSE_USER:defactory}
+    password: ${CLICKHOUSE_PASSWORD:defactory_dev_password}
+    request-timeout-ms: ${CLICKHOUSE_TIMEOUT_MS:5000}

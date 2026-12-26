@@ -1,0 +1,9 @@
+{
+  "event_id": "evt-bad-001",
+  "user_id": "usr-1001",
+  "merchant_id": "mrc-42",
+  "type": "purchase",
+  "amount_minor": -500,
+  "currency": "VND",
+  "occurred_at": "2026-12-26T04:00:00Z"
+}

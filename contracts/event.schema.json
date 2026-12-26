@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/B20dact107/data-engineering-agent-factory/contracts/event.schema.json",
+  "title": "CDP Event",
+  "description": "Canonical event payload published to Kafka topic events.raw.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "user_id",
+    "merchant_id",
+    "type",
+    "amount_minor",
+    "currency",
+    "occurred_at"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Globally unique idempotency key for this event."
+    },
+    "user_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "merchant_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "type": {
+      "type": "string",
+      "enum": ["view", "click", "purchase"]
+    },
+    "amount_minor": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Monetary value in minor units (e.g. VND or cents). Must be integer to avoid floating-point drift."
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}
