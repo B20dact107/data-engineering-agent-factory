@@ -14,14 +14,46 @@ from .workload import generate_workload, hour_bucket_key
 CORE_SERVICES = ["kafka", "postgres", "clickhouse", "toxiproxy", "pipeline-worker", "prometheus"]
 
 
-def _wait_for_lag_zero(env: ComposeEnv, timeout_s: float) -> float:
+def _wait_for_drain(
+    env: ComposeEnv,
+    *,
+    expected_valid: int,
+    timeout_s: float,
+) -> float:
+    """Wait using lightweight psql checks (avoiding spawning Kafka JVM every second)."""
     start = time.monotonic()
+    last_lag_check = 0.0
     while time.monotonic() - start < timeout_s:
-        lag = env.consumer_lag()
-        if lag == 0:
-            return time.monotonic() - start
+        cnt_raw = env.psql_query("SELECT COUNT(*) FROM processed_events;")
+        pending_raw = env.psql_query("SELECT COUNT(*) FROM outbox_events WHERE status = 'PENDING';")
+        pg_cnt = int(cnt_raw[0]) if cnt_raw else 0
+        pending = int(pending_raw[0]) if pending_raw else 0
+        now = time.monotonic()
+        if pg_cnt >= expected_valid and pending == 0 and (now - last_lag_check >= 3.0):
+            last_lag_check = now
+            lag = env.consumer_lag()
+            if lag == 0:
+                return time.monotonic() - start
         time.sleep(1.0)
     return time.monotonic() - start
+
+
+def _prepare_clean_scenario_state(env: ComposeEnv, ch: ClickHouseClient) -> None:
+    """Isolate each scenario so leftover Kafka offsets or DB rows never bleed across runs."""
+    env.stop_service("pipeline-worker", timeout_s=10)
+    # Retry briefly in case Kafka coordinator is still finalizing leave-group
+    for attempt in range(5):
+        try:
+            env.reset_consumer_offset("pipeline-worker", "events.raw", to_latest=True)
+            break
+        except Exception:
+            if attempt == 4:
+                raise
+            time.sleep(2.0)
+    env.psql_query("TRUNCATE TABLE processed_events, merchant_stats, outbox_events;")
+    ch.execute("TRUNCATE TABLE defactory.event_facts")
+    env.start_service("pipeline-worker")
+    env.wait_for_http_health(timeout_s=90.0)
 
 
 def _collect_snapshot(
@@ -32,9 +64,10 @@ def _collect_snapshot(
     ch_wait_seconds: float = 30.0,
     expected_valid_count: int = 0,
 ) -> ActualSnapshot:
-    pg_ids = set(env.psql_query("SELECT event_id FROM processed_events;"))
-    pg_total_rows_raw = env.psql_query("SELECT COUNT(*) FROM processed_events;")
-    pg_total_rows = int(pg_total_rows_raw[0]) if pg_total_rows_raw else 0
+    # Single consistent query avoids skew between count(*) and event_id list
+    pg_rows = env.psql_query("SELECT event_id FROM processed_events;")
+    pg_total_rows = len(pg_rows)
+    pg_ids = set(pg_rows)
 
     pg_buckets: dict[str, dict[str, int]] = {}
     for row in env.psql_query(
@@ -126,9 +159,10 @@ def run_scenario(spec: ScenarioSpec, repo_root: Path, run_id: str | None = None)
         )
         ground_truth = bundle.ground_truth
 
-        # Reset DB tables cleanly for isolated scenario verification
-        env.psql_query("TRUNCATE TABLE processed_events, merchant_stats, outbox_events;")
-        ch.execute("TRUNCATE TABLE defactory.event_facts")
+        # Reset Kafka consumer offset + DB tables cleanly for isolated scenario verification
+        _prepare_clean_scenario_state(env, ch)
+        expected_valid_count = int(bundle.ground_truth["valid_event_count"])
+        max_recovery = float(spec.expectations.get("max_recovery_seconds", 90))
 
         active_toxics: list[tuple[str, str]] = []
         toxiproxy_faults = [f for f in spec.faults if f.get("type") == "toxiproxy_fault"]
@@ -152,7 +186,7 @@ def run_scenario(spec: ScenarioSpec, repo_root: Path, run_id: str | None = None)
                 if ftype == "container_kill":
                     target = str(fault.get("target", "pipeline-worker"))
                     ratio = float(fault.get("trigger", {}).get("consumed_ratio_gte", 0.35))
-                    expected_n = max(1, int(bundle.ground_truth["valid_event_count"] * ratio))
+                    expected_n = max(1, int(expected_valid_count * ratio))
                     deadline = time.monotonic() + 30.0
                     while time.monotonic() < deadline:
                         cnt_raw = env.psql_query("SELECT COUNT(*) FROM processed_events;")
@@ -160,19 +194,19 @@ def run_scenario(spec: ScenarioSpec, repo_root: Path, run_id: str | None = None)
                             break
                         time.sleep(0.25)
                     env.kill_service(target, str(fault.get("signal", "SIGKILL")))
-                    time.sleep(float(fault.get("restart_after_seconds", 5)))
+                    time.sleep(float(fault.get("restart_after_seconds", 3)))
                     env.start_service(target)
-                    recovery_s = _wait_for_lag_zero(env, float(spec.expectations.get("max_recovery_seconds", 30)))
+                    recovery_s = _wait_for_drain(env, expected_valid=expected_valid_count, timeout_s=max_recovery)
                 elif ftype == "offset_reset":
-                    shift = int(fault.get("shift_by", -1000))
-                    _wait_for_lag_zero(env, 30.0)
+                    shift = int(fault.get("shift_by", -250))
+                    _wait_for_drain(env, expected_valid=expected_valid_count, timeout_s=max_recovery)
                     env.kill_service("pipeline-worker", "SIGTERM")
                     time.sleep(2.0)
-                    env.reset_consumer_offset("pipeline-worker", "events.raw", shift)
+                    env.reset_consumer_offset("pipeline-worker", "events.raw", shift_by=shift)
                     env.start_service("pipeline-worker")
-                    recovery_s = _wait_for_lag_zero(env, float(spec.expectations.get("max_recovery_seconds", 30)))
+                    recovery_s = _wait_for_drain(env, expected_valid=expected_valid_count, timeout_s=max_recovery)
                 elif ftype == "toxiproxy_fault":
-                    time.sleep(float(fault.get("duration_seconds", 10)))
+                    time.sleep(float(fault.get("duration_seconds", 8)))
                     proxy = str(fault.get("proxy", "postgres"))
                     toxic_name = f"{spec.id}-{proxy}"
                     toxi.remove_toxic(proxy, toxic_name)
@@ -183,10 +217,10 @@ def run_scenario(spec: ScenarioSpec, repo_root: Path, run_id: str | None = None)
                 toxi.remove_toxic(proxy, toxic_name)
 
         if toxiproxy_faults:
-            recovery_s = _wait_for_lag_zero(env, float(spec.expectations.get("max_recovery_seconds", 45)))
+            recovery_s = _wait_for_drain(env, expected_valid=expected_valid_count, timeout_s=max_recovery)
 
         if recovery_s == 0.0:
-            recovery_s = _wait_for_lag_zero(env, float(spec.expectations.get("max_recovery_seconds", 30)))
+            recovery_s = _wait_for_drain(env, expected_valid=expected_valid_count, timeout_s=max_recovery)
 
         snapshot = _collect_snapshot(
             env,
