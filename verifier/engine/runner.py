@@ -128,49 +128,62 @@ def run_scenario(spec: ScenarioSpec, repo_root: Path, run_id: str | None = None)
 
         # Reset DB tables cleanly for isolated scenario verification
         env.psql_query("TRUNCATE TABLE processed_events, merchant_stats, outbox_events;")
-        ch.query_json("TRUNCATE TABLE defactory.event_facts")
+        ch.execute("TRUNCATE TABLE defactory.event_facts")
 
-        env.publish_kafka_messages("events.raw", bundle.messages)
+        active_toxics: list[tuple[str, str]] = []
+        toxiproxy_faults = [f for f in spec.faults if f.get("type") == "toxiproxy_fault"]
+        for fault in toxiproxy_faults:
+            proxy = str(fault.get("proxy", "postgres"))
+            toxic_name = f"{spec.id}-{proxy}"
+            payload = build_toxic_payload(
+                name=toxic_name,
+                toxic_type=str(fault.get("toxic_type", "latency")),
+                attributes=dict(fault.get("attributes", {"latency": 800, "jitter": 200})),
+            )
+            toxi.add_toxic(proxy, payload)
+            active_toxics.append((proxy, toxic_name))
 
-        recovery_s = 0.0
-        for fault in spec.faults:
-            ftype = fault.get("type")
-            if ftype == "container_kill":
-                target = str(fault.get("target", "pipeline-worker"))
-                ratio = float(fault.get("trigger", {}).get("consumed_ratio_gte", 0.35))
-                expected_n = max(1, int(bundle.ground_truth["valid_event_count"] * ratio))
-                deadline = time.monotonic() + 30.0
-                while time.monotonic() < deadline:
-                    cnt_raw = env.psql_query("SELECT COUNT(*) FROM processed_events;")
-                    if cnt_raw and int(cnt_raw[0]) >= expected_n:
-                        break
-                    time.sleep(0.25)
-                env.kill_service(target, str(fault.get("signal", "SIGKILL")))
-                time.sleep(float(fault.get("restart_after_seconds", 5)))
-                env.start_service(target)
-                recovery_s = _wait_for_lag_zero(env, float(spec.expectations.get("max_recovery_seconds", 30)))
-            elif ftype == "offset_reset":
-                shift = int(fault.get("shift_by", -1000))
-                _wait_for_lag_zero(env, 30.0)
-                env.kill_service("pipeline-worker", "SIGTERM")
-                time.sleep(2.0)
-                env.reset_consumer_offset("pipeline-worker", "events.raw", shift)
-                env.start_service("pipeline-worker")
-                recovery_s = _wait_for_lag_zero(env, float(spec.expectations.get("max_recovery_seconds", 30)))
-            elif ftype == "toxiproxy_fault":
-                proxy = str(fault.get("proxy", "postgres"))
-                toxic_name = f"{spec.id}-{proxy}"
-                payload = build_toxic_payload(
-                    name=toxic_name,
-                    toxic_type=str(fault.get("toxic_type", "latency")),
-                    attributes=dict(fault.get("attributes", {"latency": 800, "jitter": 200})),
-                )
-                toxi.add_toxic(proxy, payload)
-                try:
+        try:
+            env.publish_kafka_messages("events.raw", bundle.messages)
+
+            recovery_s = 0.0
+            for fault in spec.faults:
+                ftype = fault.get("type")
+                if ftype == "container_kill":
+                    target = str(fault.get("target", "pipeline-worker"))
+                    ratio = float(fault.get("trigger", {}).get("consumed_ratio_gte", 0.35))
+                    expected_n = max(1, int(bundle.ground_truth["valid_event_count"] * ratio))
+                    deadline = time.monotonic() + 30.0
+                    while time.monotonic() < deadline:
+                        cnt_raw = env.psql_query("SELECT COUNT(*) FROM processed_events;")
+                        if cnt_raw and int(cnt_raw[0]) >= expected_n:
+                            break
+                        time.sleep(0.25)
+                    env.kill_service(target, str(fault.get("signal", "SIGKILL")))
+                    time.sleep(float(fault.get("restart_after_seconds", 5)))
+                    env.start_service(target)
+                    recovery_s = _wait_for_lag_zero(env, float(spec.expectations.get("max_recovery_seconds", 30)))
+                elif ftype == "offset_reset":
+                    shift = int(fault.get("shift_by", -1000))
+                    _wait_for_lag_zero(env, 30.0)
+                    env.kill_service("pipeline-worker", "SIGTERM")
+                    time.sleep(2.0)
+                    env.reset_consumer_offset("pipeline-worker", "events.raw", shift)
+                    env.start_service("pipeline-worker")
+                    recovery_s = _wait_for_lag_zero(env, float(spec.expectations.get("max_recovery_seconds", 30)))
+                elif ftype == "toxiproxy_fault":
                     time.sleep(float(fault.get("duration_seconds", 10)))
-                finally:
+                    proxy = str(fault.get("proxy", "postgres"))
+                    toxic_name = f"{spec.id}-{proxy}"
                     toxi.remove_toxic(proxy, toxic_name)
-                recovery_s = _wait_for_lag_zero(env, float(spec.expectations.get("max_recovery_seconds", 45)))
+                    if (proxy, toxic_name) in active_toxics:
+                        active_toxics.remove((proxy, toxic_name))
+        finally:
+            for proxy, toxic_name in active_toxics:
+                toxi.remove_toxic(proxy, toxic_name)
+
+        if toxiproxy_faults:
+            recovery_s = _wait_for_lag_zero(env, float(spec.expectations.get("max_recovery_seconds", 45)))
 
         if recovery_s == 0.0:
             recovery_s = _wait_for_lag_zero(env, float(spec.expectations.get("max_recovery_seconds", 30)))
