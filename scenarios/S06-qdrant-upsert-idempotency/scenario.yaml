@@ -1,0 +1,18 @@
+id: S06-qdrant-upsert-idempotency
+name: Qdrant deterministic UUIDv5 upsert prevents retry duplicates and removes stale vectors
+invariants:
+  - INV-08
+profile: cdp-full
+workload:
+  seed: 20261233
+  valid_events: 300
+  duplicate_ratio: 0.15
+  poison_events: 0
+faults:
+  - type: retry_replay
+    target: qdrant
+    collection: user_embeddings
+expectations:
+  duplicate_points: 0
+  missing_points: 0
+  stale_points: 0
