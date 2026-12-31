@@ -52,6 +52,23 @@ def render_summary_md(report: dict[str, Any]) -> str:
         lines.extend(["", "## Metrics", ""])
         for k, v in metrics.items():
             lines.append(f"- **{k}:** `{v}`")
+
+    baseline_diff = report.get("baseline_diff")
+    if baseline_diff and baseline_diff.get("checks"):
+        lines.extend(
+            [
+                "",
+                "## Baseline Diff",
+                "",
+                "| Metric | Baseline | Actual | Delta % | Limit | Status |",
+                "|---|---|---|---|---|---|",
+            ]
+        )
+        for chk in baseline_diff["checks"]:
+            lines.append(
+                f"| `{chk['metric']}` | `{chk['baseline']}` | `{chk['actual']}` | "
+                f"`{chk['delta_pct']}%` | `{chk['allowed_limit']}` | **{chk['status']}** |"
+            )
     lines.append("")
     return "\n".join(lines)
 
@@ -82,6 +99,11 @@ def write_proof_bundle(
         gt_path = run_dir / "ground_truth.json"
         gt_path.write_text(json.dumps(ground_truth, indent=2, ensure_ascii=False), encoding="utf-8")
         evidence_paths["ground_truth_json"] = str(gt_path.as_posix())
+
+    if metrics:
+        metrics_path = run_dir / "metrics.json"
+        metrics_path.write_text(json.dumps(metrics, indent=2, ensure_ascii=False), encoding="utf-8")
+        evidence_paths["metrics_json"] = str(metrics_path.as_posix())
 
     if logs:
         logs_dir = run_dir / "logs"

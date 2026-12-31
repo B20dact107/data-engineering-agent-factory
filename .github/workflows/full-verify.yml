@@ -1,0 +1,61 @@
+name: Full Distributed Verification
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: "Scenario ID to run (or 'all')"
+        required: false
+        default: "all"
+
+permissions:
+  contents: read
+
+jobs:
+  full-verify:
+    name: Automated Verification Engine (S00-S04)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install verifier dependencies
+        run: pip install -r verifier/requirements.txt
+
+      - name: Package pipeline-worker JAR
+        run: mvn -f services/pipeline-worker/pom.xml -B package -DskipTests
+
+      - name: Run verification suite
+        run: python verifier/defactory.py verify --scenario "${{ github.event.inputs.scenario || 'all' }}"
+
+      - name: Publish summary to job summary
+        if: always()
+        run: |
+          for f in $(find artifacts -name summary.md | sort); do
+            cat "$f" >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Upload proof bundle artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-proof-bundle
+          path: artifacts/
+          if-no-files-found: warn
+
+      - name: Tear down Docker Compose stack
+        if: always()
+        run: python verifier/defactory.py env down -v

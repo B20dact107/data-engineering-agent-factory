@@ -48,6 +48,7 @@ class VerifierEngineTest(unittest.TestCase):
                 "S01-worker-crash-mid-batch",
                 "S02-kafka-redelivery-rebalance",
                 "S03-db-timeout-retry-storm",
+                "S04-load-baseline-regression",
             ],
         )
 

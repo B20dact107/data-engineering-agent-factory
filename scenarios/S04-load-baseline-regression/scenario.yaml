@@ -1,0 +1,29 @@
+id: S04-load-baseline-regression
+name: Steady-state load benchmark detects throughput, latency, CPU, and RAM regressions
+invariants:
+  - INV-04
+  - INV-05
+profile: core
+workload:
+  seed: 20261231
+  warmup_seconds: 15
+  measure_seconds: 60
+  runs: 3
+  batch_events: 500
+  duplicate_ratio: 0.0
+  poison_events: 0
+  only_purchase: true
+faults: []
+expectations:
+  baseline_file: baselines/S04-load-baseline-regression.json
+  max_throughput_drop_pct: 10.0
+  max_p50_increase_pct: 15.0
+  max_p50_increase_ms: 10.0
+  max_p95_increase_pct: 15.0
+  max_p95_increase_ms: 25.0
+  max_p99_increase_pct: 20.0
+  max_p99_increase_ms: 50.0
+  max_cpu_increase_pct: 15.0
+  max_memory_increase_pct: 15.0
+  max_memory_increase_mb: 64.0
+  max_error_rate_pct: 0.1
