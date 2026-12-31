@@ -13,6 +13,7 @@ sys.path.insert(0, str(VERIFIER_DIR))
 from engine.adapters import ComposeEnv  # noqa: E402
 from engine.discovery import discover_scenarios  # noqa: E402
 from engine.proof import build_run_id, current_git_sha  # noqa: E402
+from engine.regression import save_baseline  # noqa: E402
 from engine.runner import run_scenario  # noqa: E402
 
 
@@ -35,6 +36,12 @@ def main(argv: list[str] | None = None) -> int:
 
     verify_p = sub.add_parser("verify", help="Run verification scenarios")
     verify_p.add_argument("--scenario", required=True, help="Scenario ID or 'all'")
+
+    base_p = sub.add_parser("baseline", help="Manage explicit performance baselines")
+    base_sub = base_p.add_subparsers(dest="base_cmd", required=True)
+    upd_p = base_sub.add_parser("update", help="Update baseline JSON from an approved report.json")
+    upd_p.add_argument("--scenario", required=True)
+    upd_p.add_argument("--report", required=True)
 
     args = parser.parse_args(argv)
     scenarios_dir = REPO_ROOT / "scenarios"
@@ -75,6 +82,21 @@ def main(argv: list[str] | None = None) -> int:
             if not passed:
                 all_passed = False
         return 0 if all_passed else 1
+
+    if args.command == "baseline" and args.base_cmd == "update":
+        import json
+
+        report_data = json.loads(Path(args.report).read_text(encoding="utf-8"))
+        out_path = REPO_ROOT / "baselines" / f"{args.scenario}.json"
+        save_baseline(
+            path=out_path,
+            scenario_id=args.scenario,
+            git_sha=str(report_data.get("git_sha", current_git_sha(REPO_ROOT))),
+            metrics=dict(report_data.get("metrics", {})),
+            provisional=False,
+        )
+        print(f"[PASS] Updated baseline: {out_path}")
+        return 0
 
     return 1
 

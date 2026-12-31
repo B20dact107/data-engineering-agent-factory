@@ -8,7 +8,9 @@ from typing import Any
 from .adapters import ClickHouseClient, ComposeEnv, ToxiproxyClient, build_toxic_payload
 from .discovery import ScenarioSpec
 from .evaluator import ActualSnapshot, evaluate_invariants
+from .perf_runner import execute_load_scenario
 from .proof import build_run_id, current_git_sha, write_proof_bundle
+from .regression import evaluate_regression, load_baseline
 from .workload import generate_workload, hour_bucket_key
 
 CORE_SERVICES = ["kafka", "postgres", "clickhouse", "toxiproxy", "pipeline-worker", "prometheus"]
@@ -125,6 +127,7 @@ def run_scenario(spec: ScenarioSpec, repo_root: Path, run_id: str | None = None)
     logs: dict[str, str] | None = None
     ground_truth: dict[str, Any] | None = None
     metrics: dict[str, Any] = {}
+    baseline_diff: dict[str, Any] | None = None
 
     if spec.id == "S00-env-bootstrap":
         env.down(volumes=True)
@@ -146,6 +149,18 @@ def run_scenario(spec: ScenarioSpec, repo_root: Path, run_id: str | None = None)
             invariants=spec.invariants,
             ground_truth={},
             snapshot=snapshot,
+            expectations=spec.expectations,
+        )
+    elif spec.id == "S04-load-baseline-regression":
+        _prepare_clean_scenario_state(env, ch)
+        median_perf, _per_run = execute_load_scenario(env, workload_cfg=spec.workload)
+        metrics = dict(median_perf)
+        baseline_rel = str(spec.expectations.get("baseline_file", "baselines/S04-load-baseline-regression.json"))
+        baseline_data = load_baseline(repo_root / baseline_rel)
+        results, baseline_diff = evaluate_regression(
+            invariants=spec.invariants,
+            baseline=baseline_data,
+            current_metrics=median_perf,
             expectations=spec.expectations,
         )
     else:
@@ -254,5 +269,6 @@ def run_scenario(spec: ScenarioSpec, repo_root: Path, run_id: str | None = None)
         metrics=metrics,
         ground_truth=ground_truth,
         logs=logs,
+        baseline_diff=baseline_diff,
     )
     return passed, report_path

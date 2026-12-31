@@ -1,0 +1,17 @@
+{
+  "scenario_id": "S04-load-baseline-regression",
+  "recorded_at": "2026-12-31T08:25:00Z",
+  "git_sha": "4386b1b",
+  "environment": "docker-compose-core (1 CPU, 768M worker limit)",
+  "provisional": true,
+  "metrics": {
+    "throughput_msg_per_sec": 150.0,
+    "e2e_latency_p50_ms": 25.0,
+    "e2e_latency_p95_ms": 60.0,
+    "e2e_latency_p99_ms": 110.0,
+    "cpu_p95_percent": 65.0,
+    "memory_peak_mb": 420.0,
+    "gc_pause_max_ms": 35.0,
+    "error_rate_percent": 0.0
+  }
+}
