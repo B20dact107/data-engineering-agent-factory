@@ -49,6 +49,8 @@ class VerifierEngineTest(unittest.TestCase):
                 "S02-kafka-redelivery-rebalance",
                 "S03-db-timeout-retry-storm",
                 "S04-load-baseline-regression",
+                "S05-elasticsearch-replay-consistency",
+                "S06-qdrant-upsert-idempotency",
             ],
         )
 

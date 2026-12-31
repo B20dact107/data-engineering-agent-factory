@@ -1,0 +1,18 @@
+id: S05-elasticsearch-replay-consistency
+name: Elasticsearch index replay and alias swap preserve zero duplicates and full ledger parity
+invariants:
+  - INV-07
+profile: cdp-full
+workload:
+  seed: 20261232
+  valid_events: 500
+  duplicate_ratio: 0.10
+  poison_events: 0
+faults:
+  - type: index_replay
+    target: elasticsearch
+    alias: cdp_profiles
+expectations:
+  missing_docs: 0
+  duplicate_docs: 0
+  extra_docs: 0

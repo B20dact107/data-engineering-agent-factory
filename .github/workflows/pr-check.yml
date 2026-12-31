@@ -26,6 +26,9 @@ jobs:
       - name: Validate ownership.yaml and event.schema.json
         run: python scripts/validate_contracts.py
 
+      - name: Validate SKILL.md frontmatter and required sections
+        run: python scripts/validate_skills.py
+
       - name: Verify scenario auto-discovery
         run: python verifier/defactory.py list
 
