@@ -1,0 +1,51 @@
+name: PR Mechanical Checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  contracts-and-verifier:
+    name: Contracts, Schema & Verifier Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install verifier dependencies
+        run: pip install -r verifier/requirements.txt
+
+      - name: Validate ownership.yaml and event.schema.json
+        run: python scripts/validate_contracts.py
+
+      - name: Verify scenario auto-discovery
+        run: python verifier/defactory.py list
+
+      - name: Run verifier unit and sabotage tests
+        run: python -m unittest discover -s verifier/tests -v
+
+      - name: Validate docker-compose configuration
+        run: docker compose -f infra/docker-compose.yml config --quiet
+
+  worker-archunit-and-tests:
+    name: Spring Boot Build, ArchUnit & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Run Maven tests (includes ArchUnit boundaries)
+        run: mvn -f services/pipeline-worker/pom.xml -B test
