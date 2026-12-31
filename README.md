@@ -2,6 +2,8 @@
 
 > **AI không chỉ viết được data pipeline — mà còn phải chứng minh pipeline hoạt động đúng khi hệ thống gặp sự cố.**
 
+**Tài liệu Tiếng Việt** · [English Quickstart](./README.en.md)
+
 **Data Engineering Agent Factory** là dự án mã nguồn mở lấy cảm hứng từ **pstack** và kiến trúc **Dune** (Lauren Tan / `@poteto`), nhưng được thiết kế chuyên biệt cho **Backend & Data Engineering** (Kafka, Spring Boot, PostgreSQL, ClickHouse, mở rộng cho Elasticsearch & Qdrant trong bài toán CDP).
 
 Thay vì chỉ dừng ở bộ prompt hoặc skill markdown, dự án kết hợp:
@@ -62,19 +64,21 @@ Mọi thay đổi code do AI hoặc con người thực hiện đều phải vư
 | [03-invariants-and-verification-spec.md](./docs/03-invariants-and-verification-spec.md) | Đặc tả chi tiết 6 bất biến, phương pháp fault injection, công thức đối soát và schema `report.json` |
 | [04-roadmap-and-task-plan.md](./docs/04-roadmap-and-task-plan.md) | Kế hoạch triển khai theo từng Phase (0–5), tiêu chí nghiệm thu và backlog GitHub Issues |
 | [05-repo-structure-and-conventions.md](./docs/05-repo-structure-and-conventions.md) | Cấu trúc thư mục chuẩn, reserved files, format `SKILL.md`, `scenario.yaml` và quy ước ADR |
+| [06-agent-host-integration.md](./docs/06-agent-host-integration.md) | Hướng dẫn dùng bộ `skills/*/SKILL.md` trên Antigravity, Cursor, Claude Code, Codex |
+| [07-demo-walkthrough.md](./docs/07-demo-walkthrough.md) | Walkthrough demo end-to-end với số đo live verification thật (`S00`–`S03`) |
 | [ADR-0001](./docs/adr/0001-tech-stack-and-dune-boundaries.md) | Quyết định kiến trúc đầu tiên về tech stack MVP và ranh giới module |
+| [mcp/README.md](./mcp/README.md) | Cấu hình thin MCP server `defactory-mcp` |
 
 ---
 
 ## Trạng thái hiện tại
 
-- **Phase 0 (Design & Documentation):** Đang hoàn thiện tài liệu kiến trúc, đặc tả kiểm chứng và roadmap.
-- **Tiếp theo (Phase 1):** Khởi tạo `infra/` (Docker Compose + Toxiproxy) và `services/pipeline-worker` (Spring Boot + ArchUnit + Kafka + PostgreSQL).
-
-Chi tiết công việc: xem [Roadmap & Task Plan](./docs/04-roadmap-and-task-plan.md).
+- **v0.1.0 (Phase 0 → Phase 5):** Đã hoàn thiện kiến trúc, Reference Pipeline (`Kafka + Spring Boot + PostgreSQL + ClickHouse`), Automated Verification Engine (`S00`–`S06`), GitHub Actions CI (`pr-check.yml`, `full-verify.yml`), 6 Agent Skills (`SKILL.md`), CDP adapters (Elasticsearch & Qdrant), `defactory-mcp` và bộ tài liệu/templates mã nguồn mở.
+- **Đã kiểm chứng live trên Docker thật:** `S00`–`S03` **PASS** (xem [07-demo-walkthrough.md](./docs/07-demo-walkthrough.md)).
+- Chi tiết phiên bản: xem [CHANGELOG.md](./CHANGELOG.md).
 
 ---
 
 ## Giấy phép
 
-Sẽ bổ sung `LICENSE` (dự kiến Apache-2.0 hoặc MIT) khi bước vào Phase 1.
+Dự án phát hành theo giấy phép **Apache-2.0** — xem [LICENSE](./LICENSE).
